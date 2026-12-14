@@ -8,12 +8,14 @@ Project type: internal (public open source, XDEV)
 Team: 5
 Review: single (internal, 2026-12-11)
 Track: opensource
-Gate: `./mvnw -B -P checkstyle,pmd,xdev-quality verify pmd:check pmd:cpd-check`
+Gate: `./mvnw -B -P checkstyle,pmd,xdev-lint verify pmd:check pmd:cpd-check`
 Secret scan: platform
 Dependency scan: trivy
 Updates: renovate
 Integration tests: no
 Coverage: off
+Hardening: off
+Trivy images: none
 Git: commits
 Work items: github
 ADRs: docs/adr

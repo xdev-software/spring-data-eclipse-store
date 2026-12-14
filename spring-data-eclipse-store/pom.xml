@@ -476,7 +476,7 @@
 			</reporting>
 		</profile>
 		<profile>
-			<id>xdev-quality</id>
+			<id>xdev-lint</id>
 			<properties>
 				<!-- PMD skips files it cannot parse (and rule crashes) with only a warning by default, and the gate stays green.
 				     false: such a file fails the build. -->

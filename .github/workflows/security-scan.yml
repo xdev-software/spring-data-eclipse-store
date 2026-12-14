@@ -1,0 +1,194 @@
+# Security scan workflow. Delivered by the xdev-setup skill (XDEV marketplace); do not edit in the project.
+# Not a quality workflow: build, tests, Checkstyle and PMD/CPD are the gate of check-build.yml from the XDEV GitHub
+# templates. This file holds only the security scans that always apply: gitleaks per pull request and push, Trivy
+# (nightly, and when dependency files changed), gitleaks over the full history nightly.
+# Optional jobs (hadolint, JaCoCo coverage report, hardening, full integration suite) are NOT in this file: /xdev-setup
+# appends them from assets/snippets/security-scan-jobs.github.yml when the project switches them on (a Dockerfile exists,
+# AGENTS.md "Coverage: report", "Hardening: on", "Full-IT: per-change|scheduled"). Each appended block sits between
+# "# >>> xdev-optional: <name>" and "# <<< xdev-optional: <name>" marker comments; the blocks are verbatim copies, Drift
+# (row M) compares base plus the blocks present. Never edit a block in the project.
+# Switches live in the repository: the job "config" reads AGENTS.md ("Dependency scan:", "Coverage:", "Hardening:",
+# "Full-IT:", "Trivy images:"), validates every value against a fixed set (images: a strict pattern) and hands the result
+# to the other jobs as job outputs. A value is data, never shell code. Optional override: a repository variable
+# XDEV_DEPENDENCY_SCAN, XDEV_COVERAGE, XDEV_HARDENING, XDEV_FULL_IT, XDEV_TRIVY_IMAGES wins when it is set. Without the
+# variables nothing has to be set in GitHub: the file stays identical in every project.
+# Actions are pinned by full commit SHA (# comment = version) and images by @sha256 digest (tag in front), because Trivy
+# actions and images were compromised in March 2026. Renovate (renovate.json5 of the XDEV templates) updates the action
+# SHAs together with the tag comment. It does NOT see the image pins: they sit in run: lines, and the template config has no
+# regex custom manager for them. The image digests need such a manager (name:tag@sha256:digest, datasource docker) in
+# the Renovate config, or a manual bump at every asset change. Never replace a pin by a bare tag.
+# Differences to the GitLab pipeline (.gitlab/ci/security-scan.yml) are listed in references/ci.md of the xdev-setup skill.
+name: Security Scan
+
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches: [ develop, main, master ]
+  schedule:
+    - cron: '17 2 * * *'
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request cancels the older run; other runs are never cancelled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Reads the switches from AGENTS.md (see the header). Fails on an unknown value, so a typo is loud instead of a silently
+  # skipped scan; the jobs that need its outputs are then skipped and the run is red.
+  config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      dependency_scan: ${{ steps.read.outputs.dependency_scan }}
+      coverage: ${{ steps.read.outputs.coverage }}
+      hardening: ${{ steps.read.outputs.hardening }}
+      full_it: ${{ steps.read.outputs.full_it }}
+      trivy_images: ${{ steps.read.outputs.trivy_images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the switches from AGENTS.md
+        id: read
+        env:
+          OVR_DEP: ${{ vars.XDEV_DEPENDENCY_SCAN }}
+          OVR_COV: ${{ vars.XDEV_COVERAGE }}
+          OVR_HARD: ${{ vars.XDEV_HARDENING }}
+          OVR_FULL: ${{ vars.XDEV_FULL_IT }}
+          OVR_IMG: ${{ vars.XDEV_TRIVY_IMAGES }}
+        run: |
+          set -u
+          set -f
+          fail=0
+          bad() { # $1 key (literal), $2 value: only a sanitized copy is printed
+            shown="$(printf '%s' "$2" | tr -cd 'A-Za-z0-9._:/@,-' | cut -c1-60)"
+            echo "::error title=AGENTS.md::unknown value for '$1': '$shown'"
+            fail=1
+          }
+          line() { # first "<key>:" line of AGENTS.md outside HTML comments, markup and CR removed
+            sed -e '/<!--.*-->/d' -e '/<!--/,/-->/d' AGENTS.md 2>/dev/null \
+              | sed -n "s/^[ >*-]*\**$1\**[ ]*:[ ]*\**[ ]*//p" | head -1 | tr -d '\r`*'
+          }
+          word() { printf '%s' "$1" | cut -d' ' -f1 | tr 'A-Z' 'a-z'; }
+          DEP="$(word "$(line 'Dependency scan')")"; [ -z "${OVR_DEP:-}" ] || DEP="$(word "$OVR_DEP")"
+          case "$DEP" in ''|trivy) DEP=trivy ;; dependabot) ;; *) bad 'Dependency scan' "$DEP"; DEP=trivy ;; esac
+          V="$(word "$(line 'Coverage')")"; [ -z "${OVR_COV:-}" ] || V="$(word "$OVR_COV")"
+          case "$V" in report|true) COV=true ;; ''|off|false) COV=false ;; *) bad 'Coverage' "$V"; COV=false ;; esac
+          V="$(word "$(line 'Hardening')")"; [ -z "${OVR_HARD:-}" ] || V="$(word "$OVR_HARD")"
+          case "$V" in on|true) HARD=true ;; ''|off|false) HARD=false ;; *) bad 'Hardening' "$V"; HARD=false ;; esac
+          V="$(word "$(line 'Full-IT')")"; [ -z "${OVR_FULL:-}" ] || V="$(word "$OVR_FULL")"
+          case "$V" in per-change|scheduled) FULL="$V" ;; ''|off) FULL=off ;; *) bad 'Full-IT' "$V"; FULL=off ;; esac
+          IMGS="$(line 'Trivy images')"; [ -z "${OVR_IMG:-}" ] || IMGS="$OVR_IMG"
+          OKIMGS=""
+          for I in $(printf '%s' "$IMGS" | tr ',' ' '); do
+            case "$I" in none|off|-) continue ;; esac
+            if [ "${#I}" -le 200 ] && printf '%s' "$I" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._-]*(:[0-9]+)?(/[A-Za-z0-9._-]+)*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?$'; then
+              OKIMGS="$OKIMGS $I"
+            else
+              bad 'Trivy images' "$I"
+            fi
+          done
+          OKIMGS="${OKIMGS# }"
+          {
+            echo "dependency_scan=$DEP"
+            echo "coverage=$COV"
+            echo "hardening=$HARD"
+            echo "full_it=$FULL"
+            echo "trivy_images=$OKIMGS"
+          } >> "$GITHUB_OUTPUT"
+          echo "Dependency scan: $DEP; Coverage: $COV; Hardening: $HARD; Full-IT: $FULL; Trivy images: ${OKIMGS:-none}"
+          [ "$fail" = 0 ] || exit 1
+
+  secrets:
+    if: ${{ github.event_name != 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (commits of this change)
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          ZERO=0000000000000000000000000000000000000000
+          if [ "$EVENT" = "pull_request" ]; then RANGE="$PR_BASE..$GITHUB_SHA"
+          elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$ZERO" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then RANGE="$BEFORE..$GITHUB_SHA"
+          else RANGE="$GITHUB_SHA~1..$GITHUB_SHA"; fi
+          docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --config .gitleaks.toml --redact --exit-code 1 --log-opts="$RANGE" .
+
+  # Trivy leaves the normal pipeline: it runs nightly (new CVEs appear without code changes) and, on a pull request or push,
+  # only when dependency files changed (pom.xml, Maven wrapper, Dockerfiles, compose files). It FAILS on HIGH/CRITICAL
+  # findings, so a red nightly run reaches the team through the normal workflow notification. The job always starts, so a
+  # required status check never stays pending; the scan steps are skipped when nothing relevant changed.
+  trivy:
+    needs: config
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: "Scope (nightly: always; change: only when dependency files changed)"
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          RUN=true
+          if [ "$EVENT" = "pull_request" ] || [ "$EVENT" = "push" ]; then
+            ZERO=0000000000000000000000000000000000000000
+            if [ "$EVENT" = "pull_request" ]; then RANGE="$PR_BASE..$GITHUB_SHA"
+            elif [ -n "$BEFORE" ] && [ "$BEFORE" != "$ZERO" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then RANGE="$BEFORE..$GITHUB_SHA"
+            else RANGE="$GITHUB_SHA~1..$GITHUB_SHA"; fi
+            # a failing diff means "unknown": scan
+            if CHANGED="$(git diff --name-only "$RANGE")"; then
+              if printf '%s\n' "$CHANGED" | grep -Eq '(^|/)pom\.xml$|(^|/)mvnw(\.cmd)?$|(^|/)\.mvn/wrapper/|(^|/)(Dockerfile[^/]*|[^/]*\.Dockerfile|Containerfile[^/]*)$|(^|/)(docker-)?compose[^/]*\.ya?ml$|^\.trivyignore\.yaml$'; then RUN=true; else RUN=false; fi
+            fi
+          fi
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+          echo "Trivy scan: $RUN"
+      - name: Trivy (dependencies unless Dependabot is on; configuration; images)
+        if: ${{ steps.scope.outputs.run == 'true' }}
+        env:
+          DEPENDENCY_SCAN: ${{ needs.config.outputs.dependency_scan }}
+          TRIVY_IMAGES: ${{ needs.config.outputs.trivy_images }}
+        run: |
+          set -f
+          TRIVY="docker run --rm -v $PWD:/w -w /w aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb"
+          IGN=""; if [ -f .trivyignore.yaml ]; then IGN="--ignorefile .trivyignore.yaml"; fi
+          COMMON="--disable-telemetry --skip-version-check --exit-code 1 --severity HIGH,CRITICAL"
+          RC=0
+          if [ "$DEPENDENCY_SCAN" != "dependabot" ]; then
+            # shellcheck disable=SC2086
+            $TRIVY fs $COMMON --scanners vuln $IGN --skip-dirs target . || RC=1
+          fi
+          # shellcheck disable=SC2086
+          $TRIVY config $COMMON $IGN --skip-dirs target . || RC=1
+          # the list was validated by the job "config" (strict image-reference pattern)
+          for IMG in $TRIVY_IMAGES; do
+            # shellcheck disable=SC2086
+            $TRIVY image $COMMON --ignore-unfixed $IGN "$IMG" || RC=1
+          done
+          exit $RC
+
+  nightly:
+    if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (full history)
+        run: docker run --rm -v "$PWD:/repo" -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f git --config .gitleaks.toml --redact --exit-code 1 .
