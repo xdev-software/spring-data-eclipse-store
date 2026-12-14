@@ -24,5 +24,7 @@ public class PersistedEntity
 {
 	@Id
 	@GeneratedValue(strategy = GenerationType.AUTO)
+	// Persisted test entity: the field is part of the stored type, read by EclipseStore
+	@SuppressWarnings("checkstyle:UnusedPrivateField")
 	private int id;
 }

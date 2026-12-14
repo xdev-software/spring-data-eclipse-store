@@ -46,6 +46,8 @@ import software.xdev.spring.data.eclipse.store.integration.isolated.IsolatedTest
 class ConstraintsTest
 {
 	@Autowired
+	// Injected by the test framework, not read directly
+	@SuppressWarnings("checkstyle:UnusedPrivateField")
 	private ConstraintsTestConfiguration configuration;
 	@Autowired
 	private ConstraintsRepository repository;
