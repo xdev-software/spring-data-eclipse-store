@@ -10,7 +10,8 @@ Review: single (internal, 2026-12-11)
 Track: opensource
 Gate: `./mvnw -B -P checkstyle,pmd,xdev-quality verify pmd:check pmd:cpd-check`
 Secret scan: platform
-Dependency scan: trivy
+Dependency scan: dependabot
+Updates: renovate
 Integration tests: no
 Coverage: off
 Git: commits
