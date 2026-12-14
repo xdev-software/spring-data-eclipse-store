@@ -6,16 +6,12 @@ on:
     branches: [ develop ]
     paths-ignore: 
       - '**.md'
-      - '.config/**'
-      - '.github/**'
       - '.idea/**'
       - 'assets/**'
   pull_request:
     branches: [ develop ]
     paths-ignore: 
       - '**.md'
-      - '.config/**'
-      - '.github/**'
       - '.idea/**'
       - 'assets/**'
 

@@ -1,0 +1,6 @@
+# gitleaks configuration. Delivered by the xdev-setup skill (XDEV marketplace); do not edit in the project.
+# Uses the built-in rules. Fake values in test fixtures: mark the line with "gitleaks:allow" and a reason.
+title = "XDEV gitleaks config"
+
+[extend]
+useDefault = true
