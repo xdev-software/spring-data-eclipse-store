@@ -1,0 +1,44 @@
+# Trivy: known vulnerabilities in the dependencies and misconfiguration in Dockerfiles and compose files.
+# Runs every night and on pull requests that change a dependency file; fails on HIGH and CRITICAL findings.
+# Delivered by /xdev-setup, do not edit; not delivered with "Dependency scan: dependabot" in AGENTS.md (references/ci.md).
+name: Security Trivy
+
+on:
+  pull_request:
+    paths:
+      - '**/pom.xml'
+      - '**/mvnw*'
+      - '.mvn/wrapper/**'
+      - '**/Dockerfile*'
+      - '**/*.Dockerfile'
+      - '**/Containerfile*'
+      - '**/*compose*.y*ml'
+      - '.trivyignore.yaml'
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  trivy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Trivy 0.76.2 pinned by digest, never by a bare tag
+      TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Trivy
+        run: |
+          TRIVY="docker run --rm -v $PWD:/w -w /w $TRIVY_IMAGE"
+          OPTS="--disable-telemetry --skip-version-check --exit-code 1 --severity HIGH,CRITICAL --skip-dirs target"
+          if [ -f .trivyignore.yaml ]; then OPTS="$OPTS --ignorefile .trivyignore.yaml"; fi
+          # both scans always run, so one report shows every finding
+          RESULT=0
+          $TRIVY fs $OPTS --scanners vuln . || RESULT=1
+          $TRIVY config $OPTS . || RESULT=1
+          exit $RESULT
