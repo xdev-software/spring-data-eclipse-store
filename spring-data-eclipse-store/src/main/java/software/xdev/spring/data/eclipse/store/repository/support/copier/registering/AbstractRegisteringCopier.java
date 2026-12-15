@@ -19,8 +19,8 @@ import jakarta.validation.Validator;
 
 import org.eclipse.serializer.Serializer;
 import org.eclipse.serializer.SerializerFoundation;
-import org.eclipse.serializer.persistence.binary.jdk17.java.util.BinaryHandlerImmutableCollectionsList12;
-import org.eclipse.serializer.persistence.binary.jdk17.java.util.BinaryHandlerImmutableCollectionsSet12;
+import org.eclipse.serializer.persistence.binary.java.util.BinaryHandlerImmutableCollectionsList12;
+import org.eclipse.serializer.persistence.binary.java.util.BinaryHandlerImmutableCollectionsSet12;
 import org.eclipse.serializer.persistence.binary.types.Binary;
 import org.eclipse.serializer.persistence.types.PersistenceManager;
 import org.eclipse.serializer.reference.ObjectSwizzling;
