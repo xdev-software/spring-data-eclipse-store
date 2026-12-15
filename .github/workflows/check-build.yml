@@ -6,16 +6,12 @@ on:
     branches: [ develop ]
     paths-ignore: 
       - '**.md'
-      - '.config/**'
-      - '.github/**'
       - '.idea/**'
       - 'assets/**'
   pull_request:
     branches: [ develop ]
     paths-ignore: 
       - '**.md'
-      - '.config/**'
-      - '.github/**'
       - '.idea/**'
       - 'assets/**'
 
@@ -34,11 +30,14 @@ jobs:
     - uses: actions/checkout@v7
 
     - parallel:
-      - name: Set up JDK
+      - &setup-jdk
+        name: Setup JDK
         uses: actions/setup-java@v6
         with:
           distribution: ${{ matrix.distribution }}
           java-version: ${{ matrix.java }}
+
+      - uses: $/.github/actions/mvn/cache-mvnw
 
       - name: Cache Maven
         uses: actions/cache@v6
@@ -88,11 +87,9 @@ jobs:
     - uses: actions/checkout@v7
 
     - parallel:
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          distribution: ${{ matrix.distribution }}
-          java-version: ${{ matrix.java }}
+      - *setup-jdk
+
+      - uses: $/.github/actions/mvn/cache-mvnw
 
       - name: Cache Maven
         uses: actions/cache@v6
@@ -125,11 +122,9 @@ jobs:
     - uses: actions/checkout@v7
 
     - parallel:
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          distribution: ${{ matrix.distribution }}
-          java-version: ${{ matrix.java }}
+      - *setup-jdk
+
+      - uses: $/.github/actions/mvn/cache-mvnw
 
       - name: Cache Maven
         uses: actions/cache@v6
@@ -148,7 +143,10 @@ jobs:
             ${{ runner.os }}-pmd-
 
     - name: Run PMD
-      run: ./mvnw -B test pmd:aggregate-pmd-no-fork pmd:check -P pmd -DskipTests -T2C
+      run: ./mvnw -B test pmd:aggregate-pmd-no-fork pmd:check -P pmd -T2C
+
+    - name: Run CPD (Copy Paste Detector)
+      run: ./mvnw -B pmd:aggregate-cpd pmd:cpd-check -P pmd -T2C
 
     - name: Upload report
       if: ${{ !cancelled() }}
