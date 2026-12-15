@@ -32,13 +32,27 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.cache/trivy
+          key: trivy-${{ hashFiles('**/pom.xml') }}
+          restore-keys: trivy-
       - name: Trivy
         run: |
-          TRIVY="docker run --rm -v $PWD:/w -w /w $TRIVY_IMAGE"
-          OPTS="--disable-telemetry --skip-version-check --exit-code 1 --severity HIGH,CRITICAL --skip-dirs target"
+          TRIVY="docker run --rm -v $PWD:/w -w /w -v $HOME/.m2:/root/.m2 -v $HOME/.cache/trivy:/root/.cache/trivy $TRIVY_IMAGE"
+          OPTS="--disable-telemetry --skip-version-check --exit-code 99 --severity HIGH,CRITICAL --skip-dirs target"
           if [ -f .trivyignore.yaml ]; then OPTS="$OPTS --ignorefile .trivyignore.yaml"; fi
-          # both scans always run, so one report shows every finding
+          scan() { # 0 clean, 99 finding (fails at once), other = scan error: retry
+            for WAIT in 30 60 0; do
+              "$@" >/tmp/t.log 2>&1 && CODE=0 || CODE=$?; cat /tmp/t.log
+              if [ $CODE = 0 ] || [ $CODE = 99 ]; then return $CODE; fi
+              sleep $WAIT
+            done
+            echo "scan error, not a finding: $(tail -n 1 /tmp/t.log)"; return 1
+          }
           RESULT=0
-          $TRIVY fs $OPTS --scanners vuln . || RESULT=1
-          $TRIVY config $OPTS . || RESULT=1
+          scan $TRIVY fs $OPTS --scanners vuln . || RESULT=1
+          scan $TRIVY config $OPTS . || RESULT=1
           exit $RESULT
