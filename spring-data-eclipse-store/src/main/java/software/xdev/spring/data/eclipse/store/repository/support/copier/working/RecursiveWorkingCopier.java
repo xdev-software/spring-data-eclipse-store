@@ -291,7 +291,13 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 			{
 				return;
 			}
-			
+			// #400: Transient fields of JDK classes are caches (e.g. the values() view in AbstractMap).
+			// They are not persisted and their synthetic classes can't be copied.
+			if(Modifier.isTransient(fieldModifiers) && field.getDeclaringClass().getPackageName().startsWith("java."))
+			{
+				return;
+			}
+
 			try(final FieldAccessModifier<E> fam = FieldAccessModifier.prepareForField(
 				field,
 				sourceObject))
