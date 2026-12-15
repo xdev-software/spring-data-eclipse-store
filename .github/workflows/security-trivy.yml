@@ -1,8 +1,9 @@
 # Trivy: known vulnerabilities in the dependencies and misconfiguration in Dockerfiles and compose files.
 # Runs every night and on pull requests that change a dependency file; fails on HIGH and CRITICAL findings.
 # Delivered by /xdev-setup, do not edit; not delivered with "Dependency scan: dependabot" in AGENTS.md (references/ci.md).
-# Maven (runner default JDK) fills ~/.m2/repository first; Trivy reads the poms there (--offline-scan), never from Maven Central.
-# No pom.xml at the root, or Maven fails (e.g. another JDK needed): Trivy scans online as before and the log says so (ADR 039).
+# Maven (runner mvn, else ./mvnw) fills ~/.m2/repository, restored read-only (keys of the template check-build.yml and cache-mvnw); Trivy reads the poms there (--offline-scan).
+# Central answers 429 or fails: one try through a Maven Central mirror (unsupported best-effort fallback), then the job fails with one clear line; re-run later (ADR 039).
+# No pom.xml at the root: no Maven step, Trivy scans online as before.
 name: Security Trivy
 on:
   pull_request:
@@ -22,30 +23,32 @@ jobs:
       TRIVY_IMAGE: aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        with: {persist-credentials: false}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: {path: ~/.m2/wrapper, key: "${{ runner.os }}-mvnw-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}"}
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with: {path: ~/.m2/repository, key: "${{ runner.os }}-mvn-build-${{ hashFiles('**/pom.xml') }}", restore-keys: "${{ runner.os }}-mvn-build-"}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.m2/repository
-            ~/.m2/wrapper
-            ~/.cache/trivy
-          key: trivy-${{ hashFiles('**/pom.xml') }}
-          restore-keys: trivy-
+        with: {path: ~/.cache/trivy, key: "trivy-${{ hashFiles('**/pom.xml') }}", restore-keys: trivy-}
       - id: m2
         if: hashFiles('pom.xml') != ''
-        continue-on-error: true
-        run: if [ -f mvnw ]; then sh ./mvnw -B -q dependency:go-offline; else mvn -B -q dependency:go-offline; fi
+        run: |
+          if command -v mvn >/dev/null; then MVN=mvn; else MVN='sh ./mvnw'; fi
+          R="-B -q -Dmaven.main.skip=true -Dmaven.test.skip=true compile dependency:resolve dependency:resolve-plugins"
+          $MVN $R && exit 0
+          echo "Maven Central did not deliver: one try through a Maven Central mirror (unsupported by Google, best effort)"
+          S=$(mktemp) # the id must stay central, else Maven ignores the cached artifacts
+          echo '<settings><mirrors><mirror><id>central</id><mirrorOf>central</mirrorOf><url>https://maven-central.storage-download.googleapis.com/maven2/</url></mirror></mirrors></settings>' > "$S"
+          MVNW_REPOURL=https://maven-central.storage-download.googleapis.com/maven2 $MVN -s "$S" $R && exit 0
+          echo "ERROR: Maven could not fill the local repository (Central answered 429 or is unreachable); re-run later"; exit 1
       - name: Trivy
-        env:
-          M2: ${{ steps.m2.outcome }}
         run: |
           mkdir -p ~/.m2/repository ~/.cache/trivy
           TRIVY="docker run --rm -v $PWD:/w -w /w -v $HOME/.m2/repository:/root/.m2/repository -v $HOME/.cache/trivy:/root/.cache/trivy $TRIVY_IMAGE"
           OPTS="--disable-telemetry --skip-version-check --exit-code 99 --severity HIGH,CRITICAL --skip-dirs target"
           if [ -f .trivyignore.yaml ]; then OPTS="$OPTS --ignorefile .trivyignore.yaml"; fi
-          if [ "$M2" = success ]; then FS=--offline-scan; else echo "Maven did not fill the local repository ($M2): Trivy asks Maven Central, 429 is possible"; fi
-          scan() { # 0 clean, 99 finding (fails at once), other = scan error: retry
+          if [ -f pom.xml ]; then FS=--offline-scan; fi
+          scan() { # 0 clean, 99 finding (fails at once), other = scan error (e.g. the DB download): retry
             for WAIT in 30 60 0; do
               "$@" >/tmp/t.log 2>&1 && CODE=0 || CODE=$?; cat /tmp/t.log
               if [ $CODE = 0 ] || [ $CODE = 99 ]; then return $CODE; fi
