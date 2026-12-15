@@ -1,26 +1,18 @@
 # Trivy: known vulnerabilities in the dependencies and misconfiguration in Dockerfiles and compose files.
 # Runs every night and on pull requests that change a dependency file; fails on HIGH and CRITICAL findings.
 # Delivered by /xdev-setup, do not edit; not delivered with "Dependency scan: dependabot" in AGENTS.md (references/ci.md).
+# Maven (runner default JDK) fills ~/.m2/repository first; Trivy reads the poms there (--offline-scan), never from Maven Central.
+# No pom.xml at the root, or Maven fails (e.g. another JDK needed): Trivy scans online as before and the log says so (ADR 039).
 name: Security Trivy
-
 on:
   pull_request:
-    paths:
-      - '**/pom.xml'
-      - '**/mvnw*'
-      - '.mvn/wrapper/**'
-      - '**/Dockerfile*'
-      - '**/*.Dockerfile'
-      - '**/Containerfile*'
-      - '**/*compose*.y*ml'
-      - '.trivyignore.yaml'
+    paths: ['**/pom.xml', '**/mvnw*', '.mvn/wrapper/**', '.trivyignore.yaml',
+      '**/Dockerfile*', '**/*.Dockerfile', '**/Containerfile*', '**/*compose*.y*ml']
   schedule:
     - cron: '17 2 * * *'
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   trivy:
     runs-on: ubuntu-latest
@@ -36,14 +28,23 @@ jobs:
         with:
           path: |
             ~/.m2/repository
+            ~/.m2/wrapper
             ~/.cache/trivy
           key: trivy-${{ hashFiles('**/pom.xml') }}
           restore-keys: trivy-
+      - id: m2
+        if: hashFiles('pom.xml') != ''
+        continue-on-error: true
+        run: if [ -f mvnw ]; then sh ./mvnw -B -q dependency:go-offline; else mvn -B -q dependency:go-offline; fi
       - name: Trivy
+        env:
+          M2: ${{ steps.m2.outcome }}
         run: |
-          TRIVY="docker run --rm -v $PWD:/w -w /w -v $HOME/.m2:/root/.m2 -v $HOME/.cache/trivy:/root/.cache/trivy $TRIVY_IMAGE"
+          mkdir -p ~/.m2/repository ~/.cache/trivy
+          TRIVY="docker run --rm -v $PWD:/w -w /w -v $HOME/.m2/repository:/root/.m2/repository -v $HOME/.cache/trivy:/root/.cache/trivy $TRIVY_IMAGE"
           OPTS="--disable-telemetry --skip-version-check --exit-code 99 --severity HIGH,CRITICAL --skip-dirs target"
           if [ -f .trivyignore.yaml ]; then OPTS="$OPTS --ignorefile .trivyignore.yaml"; fi
+          if [ "$M2" = success ]; then FS=--offline-scan; else echo "Maven did not fill the local repository ($M2): Trivy asks Maven Central, 429 is possible"; fi
           scan() { # 0 clean, 99 finding (fails at once), other = scan error: retry
             for WAIT in 30 60 0; do
               "$@" >/tmp/t.log 2>&1 && CODE=0 || CODE=$?; cat /tmp/t.log
@@ -52,7 +53,5 @@ jobs:
             done
             echo "scan error, not a finding: $(tail -n 1 /tmp/t.log)"; return 1
           }
-          RESULT=0
-          scan $TRIVY fs $OPTS --scanners vuln . || RESULT=1
-          scan $TRIVY config $OPTS . || RESULT=1
-          exit $RESULT
+          RESULT=0; scan $TRIVY fs $OPTS $FS --scanners vuln . || RESULT=1
+          scan $TRIVY config $OPTS . || RESULT=1; exit $RESULT
