@@ -1,3 +1,11 @@
+# 3.0.1
+
+* Updated EclipseStore to v4.3.0. The `persistence-binary-jdk17` dependency was removed, its handlers are part of `persistence-binary` now.
+* Updated org.springframework.boot.version to v4.2.0
+* Updated Hibernate core to v7.4.18.Final and Hibernate Validator to v9.2.0.Final
+* Updated maven-compiler-plugin, maven-surefire-plugin, the create-release action and Antora
+* Fixed: Storing an entity with an immutable map (e.g. `Map.of(...)`) failed with `MergeFailedException` after `values()`, `keySet()` or `entrySet()` was called on the map. Hibernate Validator 9.2 does this while validating.
+
 # 3.0.0
 
 * Updated EclipseStore to v3.1.0
