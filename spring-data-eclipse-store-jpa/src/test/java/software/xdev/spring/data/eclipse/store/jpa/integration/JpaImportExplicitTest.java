@@ -37,6 +37,8 @@ import software.xdev.spring.data.eclipse.store.repository.support.SimpleEclipseS
 class JpaImportExplicitTest
 {
 	@Autowired
+	// Injected only to make sure the repository bean can be created in this test context
+	@SuppressWarnings("checkstyle:UnusedPrivateField")
 	private PersonToTestInEclipseStoreRepository personToTestInEclipseStoreRepository;
 	
 	@Autowired

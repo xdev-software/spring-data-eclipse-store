@@ -54,6 +54,7 @@ class LazyTest
 	@Autowired
 	private LazyTestConfiguration configuration;
 	
+	@SuppressWarnings("checkstyle:IllegalIdentifierName")
 	@Test
 	@Disabled("This should work at some point. At least a warning should be displayed.")
 	void lazyListStore(@Autowired final ObjectWithLazyListRepository repository)
@@ -529,7 +530,7 @@ class LazyTest
 				LazyReferenceManager.get().cleanUp();
 				final Optional<SimpleEntityWithId> reloadedObject = repository.findById(object1Id);
 				assertTrue(reloadedObject.isPresent());
-				assertEquals(objectToStore1, reloadedObject.get());
+				assertEquals(objectToStore1, reloadedObject.orElseThrow());
 			}
 		);
 	}

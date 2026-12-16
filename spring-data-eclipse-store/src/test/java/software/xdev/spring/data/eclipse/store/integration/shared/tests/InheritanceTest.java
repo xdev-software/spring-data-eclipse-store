@@ -42,7 +42,7 @@ class InheritanceTest
 	private final SharedTestConfiguration configuration;
 	
 	@Autowired
-	public InheritanceTest(
+	InheritanceTest(
 		final ParentCustomerRepository parentCustomerRepository,
 		final ChildCustomerRepository childCustomerRepository,
 		final SubCustomerRepository subCustomerRepository,
@@ -237,7 +237,7 @@ class InheritanceTest
 		this.childCustomerRepository.save(customer1);
 		// Change customer
 		final ChildCustomer foundCustomer =
-			TestUtil.iterableToList(this.childCustomerRepository.findAll()).stream().findFirst().get();
+			TestUtil.iterableToList(this.childCustomerRepository.findAll()).stream().findFirst().orElseThrow();
 		foundCustomer.setFirstName(TestData.FIRST_NAME_ALTERNATIVE);
 		this.childCustomerRepository.save(foundCustomer);
 		

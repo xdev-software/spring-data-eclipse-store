@@ -62,7 +62,7 @@ final class TypesData
 	
 	public record ListOfTestArguments(List<TestArguments<?>> testArguments)
 	{
-		public Stream<Arguments> toArguments()
+		Stream<Arguments> toArguments()
 		{
 			return this.testArguments.stream().map(TestArguments::toArguments);
 		}
@@ -74,14 +74,14 @@ final class TypesData
 		Function<Integer, T> objectCreator,
 		Consumer<T> objectChanger)
 	{
-		public Arguments toArguments()
+		Arguments toArguments()
 		{
 			return Arguments.of(this.repositoryClass, this.objectCreator, this.objectChanger);
 		}
 	}
 	
-	@SuppressWarnings("checkstyle:MethodLength")
-	public static Stream<Arguments> generateData()
+	@SuppressWarnings({"checkstyle:MethodLength", "PMD.ReplaceJavaUtilDate"})
+	static Stream<Arguments> generateData()
 	{
 		// noinspection RedundantTypeArguments (explicit type arguments speedup compilation and analysis time)
 		return new ListOfTestArguments(
@@ -401,7 +401,7 @@ final class TypesData
 	 * {@link
 	 * software.xdev.spring.data.eclipse.store.repository.SupportedChecker.Implementation#UNSUPPORTED_DATA_TYPES}
 	 */
-	public static Stream<Arguments> generateNotWorkingData()
+	static Stream<Arguments> generateNotWorkingData()
 	{
 		return new ListOfTestArguments(
 			List.of(
@@ -443,19 +443,19 @@ final class TypesData
 				new TestArguments<>(
 					MapRepository.class,
 					id -> {
-						final LazyHashMap<String, String> lazyHashMap = new LazyHashMap<>();
-						lazyHashMap.put("1", "1");
-						return new MapDaoObject(id, lazyHashMap);
+						final LazyHashMap<String, String> values = new LazyHashMap<>();
+						values.put("1", "1");
+						return new MapDaoObject(id, values);
 					},
 					set -> set.getValue().put("2", "2")
 				),
 				new TestArguments<>(
 					MapRepository.class,
 					id -> {
-						final LazyHashMap<String, String> lazyHashMap = new LazyHashMap<>();
-						lazyHashMap.put("1", "1");
-						lazyHashMap.put("2", "2");
-						return new MapDaoObject(id, lazyHashMap);
+						final LazyHashMap<String, String> values = new LazyHashMap<>();
+						values.put("1", "1");
+						values.put("2", "2");
+						return new MapDaoObject(id, values);
 					},
 					set -> set.getValue().put("3", "3")
 				),

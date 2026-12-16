@@ -47,10 +47,13 @@ import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 
 
+@SuppressWarnings("PMD.ReplaceJavaUtilDate")
 public class ConstraintDaoObject
 {
 	@Id
 	@GeneratedValue(strategy = GenerationType.AUTO)
+	// Persisted test entity: removing the field changes the stored type
+	@SuppressWarnings("checkstyle:UnusedPrivateField")
 	private int id;
 	
 	@AssertFalse

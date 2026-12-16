@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -40,10 +41,10 @@ import software.xdev.spring.data.eclipse.store.exceptions.MergeFailedException;
 import software.xdev.spring.data.eclipse.store.repository.PersistableChecker;
 import software.xdev.spring.data.eclipse.store.repository.SupportedChecker;
 import software.xdev.spring.data.eclipse.store.repository.WorkingCopyRegistry;
-import software.xdev.spring.data.eclipse.store.repository.access.AccessHelper;
+import software.xdev.spring.data.eclipse.store.repository.access.FieldAccessor;
 import software.xdev.spring.data.eclipse.store.repository.access.modifier.FieldAccessModifier;
 import software.xdev.spring.data.eclipse.store.repository.lazy.SpringDataEclipseStoreLazy;
-import software.xdev.spring.data.eclipse.store.repository.support.copier.DataTypeUtil;
+import software.xdev.spring.data.eclipse.store.repository.support.copier.DataTypeDetector;
 import software.xdev.spring.data.eclipse.store.repository.support.copier.registering.RegisteringObjectCopier;
 import software.xdev.spring.data.eclipse.store.repository.support.copier.registering.RegisteringStorageToWorkingCopyCopier;
 import software.xdev.spring.data.eclipse.store.repository.support.copier.registering.RegisteringWorkingCopyToStorageCopier;
@@ -194,14 +195,14 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 			final Optional<E> existingEntity = idManager.findById(id);
 			if(existingEntity.isPresent())
 			{
-				versionManager.ensureSameVersion(workingCopy, existingEntity.get());
+				versionManager.ensureSameVersion(workingCopy, existingEntity.orElseThrow());
 				versionManager.incrementVersion(workingCopy);
 				return this.mergeValueIfNeeded(
 					workingCopy,
 					mergeValues,
 					alreadyMergedTargets,
 					changedCollector,
-					existingEntity.get()
+					existingEntity.orElseThrow()
 				);
 			}
 		}
@@ -260,7 +261,7 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 				return;
 			}
 			final Collection<Field> valuesToMerge =
-				AccessHelper.getInheritedPrivateFieldsByName(sourceObject.getClass()).values();
+				FieldAccessor.getInheritedPrivateFieldsByName(sourceObject.getClass()).values();
 			valuesToMerge.forEach(
 				field ->
 					this.mergeValueOfField(
@@ -277,6 +278,20 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 		}
 	}
 	
+	/**
+	 * #400: Maps cache their keySet, values and entrySet views in transient fields. Such a view is not persisted and
+	 * its synthetic class (e.g. AbstractMap$2) can't be copied. Other transient fields (e.g. ArrayList.elementData)
+	 * are real state and must still be merged.
+	 */
+	private static boolean isViewCacheOfJdkMap(final Field field)
+	{
+		final Class<?> declaringClass = field.getDeclaringClass();
+		return Modifier.isTransient(field.getModifiers())
+			&& declaringClass.getPackageName().startsWith("java.")
+			&& Map.class.isAssignableFrom(declaringClass)
+			&& (Collection.class.isAssignableFrom(field.getType()) || Map.class.isAssignableFrom(field.getType()));
+	}
+	
 	private <E> void mergeValueOfField(
 		final E sourceObject,
 		final E targetObject,
@@ -291,7 +306,11 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 			{
 				return;
 			}
-			
+			if(isViewCacheOfJdkMap(field))
+			{
+				return;
+			}
+
 			try(final FieldAccessModifier<E> fam = FieldAccessModifier.prepareForField(
 				field,
 				sourceObject))
@@ -309,19 +328,19 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 						targetObject.getClass().getPackageName().startsWith("java.");
 					// Something in the containingObject has changed
 					changedCollector.collectChangedObject(targetObject);
-					if(DataTypeUtil.isPrimitiveType(field.getType()))
+					if(DataTypeDetector.isPrimitiveType(field.getType()))
 					{
 						if(!Objects.equals(valueOfTargetObject, valueOfSourceObject))
 						{
 							fam.writeValueOfField(targetObject, valueOfSourceObject, !targetObjectIsPartOfJavaPackage);
 						}
 					}
-					else if(DataTypeUtil.isPrimitiveArray(valueOfSourceObject))
+					else if(DataTypeDetector.isPrimitiveArray(valueOfSourceObject))
 					{
 						// Copy complete Array
 						fam.writeValueOfField(targetObject, valueOfSourceObject, !targetObjectIsPartOfJavaPackage);
 					}
-					else if(DataTypeUtil.isObjectArray(valueOfSourceObject))
+					else if(DataTypeDetector.isObjectArray(valueOfSourceObject))
 					{
 						// Create new Array with original objects with merged data
 						final Object[] newArray = this.createGenericObjectArray(
@@ -332,7 +351,7 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 						);
 						fam.writeValueOfField(targetObject, newArray, !targetObjectIsPartOfJavaPackage);
 					}
-					else if(DataTypeUtil.isSpringDataEclipseStoreLazy(valueOfSourceObject))
+					else if(DataTypeDetector.isSpringDataEclipseStoreLazy(valueOfSourceObject))
 					{
 						final SpringDataEclipseStoreLazy<?> newLazy =
 							this.createNewLazy(

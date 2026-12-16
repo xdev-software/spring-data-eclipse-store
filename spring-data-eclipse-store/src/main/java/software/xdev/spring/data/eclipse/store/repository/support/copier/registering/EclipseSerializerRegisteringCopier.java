@@ -37,7 +37,7 @@ import org.slf4j.LoggerFactory;
 
 import software.xdev.spring.data.eclipse.store.exceptions.DataTypeNotSupportedException;
 import software.xdev.spring.data.eclipse.store.repository.SupportedChecker;
-import software.xdev.spring.data.eclipse.store.repository.support.copier.DataTypeUtil;
+import software.xdev.spring.data.eclipse.store.repository.support.copier.DataTypeDetector;
 
 
 /**
@@ -150,7 +150,7 @@ public class EclipseSerializerRegisteringCopier implements AutoCloseable
 				}
 				this.validate(copiedObject);
 				summarizer.incrementCopiedObjectsCount();
-				if(DataTypeUtil.isPrimitiveType(copiedObject.getClass()))
+				if(DataTypeDetector.isPrimitiveType(copiedObject.getClass()))
 				{
 					return;
 				}
@@ -198,23 +198,23 @@ public class EclipseSerializerRegisteringCopier implements AutoCloseable
 		}
 	}
 	
-	private static class Summarizer
+	static class Summarizer
 	{
 		private long copiedObjectsCount;
 		private long registeredObjectsCount;
 		
-		public Summarizer()
+		Summarizer()
 		{
 			this.copiedObjectsCount = 0;
 			this.registeredObjectsCount = 0;
 		}
 		
-		public void incrementCopiedObjectsCount()
+		void incrementCopiedObjectsCount()
 		{
 			this.copiedObjectsCount += 1;
 		}
 		
-		public void incrementRegisteredObjectsCount()
+		void incrementRegisteredObjectsCount()
 		{
 			this.registeredObjectsCount += 1;
 		}

@@ -6,7 +6,7 @@
 
 	<groupId>software.xdev</groupId>
 	<artifactId>spring-data-eclipse-store</artifactId>
-	<version>3.0.1-SNAPSHOT</version>
+	<version>4.0.0-SNAPSHOT</version>
 	<packaging>jar</packaging>
 
 	<name>spring-data-eclipse-store</name>
@@ -51,14 +51,13 @@
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
 		<!-- Should be in sync with org.eclipse.store:integrations-spring-boot3 -->
-		<org.springframework.boot.version>4.0.1</org.springframework.boot.version>
-		<org.eclipse.store.version>3.1.0</org.eclipse.store.version>
-		<org.eclipse.serializer.version>3.1.0</org.eclipse.serializer.version>
-		<org.eclipse.persistence.binary.jdk17.version>2.1.3</org.eclipse.persistence.binary.jdk17.version>
-		<hibernate-validator.version>9.0.1.Final</hibernate-validator.version>
+		<org.springframework.boot.version>4.2.0</org.springframework.boot.version>
+		<org.eclipse.store.version>4.3.0</org.eclipse.store.version>
+		<org.eclipse.serializer.version>4.3.0</org.eclipse.serializer.version>
+		<hibernate-validator.version>9.2.0.Final</hibernate-validator.version>
 		<jakarta.el-api.version>6.0.1</jakarta.el-api.version>
-		<expressly.version>6.0.0-M1</expressly.version>
-		<hibernate-core.version>7.0.7.Final</hibernate-core.version>
+		<expressly.version>6.0.0</expressly.version>
+		<hibernate-core.version>7.4.18.Final</hibernate-core.version>
 		<micro-migration.version>3.0.2</micro-migration.version>
 	</properties>
 
@@ -128,11 +127,6 @@
 			<groupId>org.eclipse.serializer</groupId>
 			<artifactId>serializer</artifactId>
 			<version>${org.eclipse.serializer.version}</version>
-		</dependency>
-		<dependency>
-			<groupId>org.eclipse.serializer</groupId>
-			<artifactId>persistence-binary-jdk17</artifactId>
-			<version>${org.eclipse.persistence.binary.jdk17.version}</version>
 		</dependency>
 
 		<dependency>
@@ -247,7 +241,7 @@
 			<plugin>
 				<groupId>com.mycila</groupId>
 				<artifactId>license-maven-plugin</artifactId>
-				<version>5.0.0</version>
+				<version>5.1.2</version>
 				<configuration>
 					<properties>
 						<email>${project.organization.url}</email>
@@ -277,7 +271,7 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-compiler-plugin</artifactId>
-				<version>3.14.1</version>
+				<version>3.16.0</version>
 				<configuration>
 					<source>${javaVersion}</source>
 					<target>${javaVersion}</target>
@@ -308,7 +302,7 @@
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-surefire-plugin</artifactId>
-				<version>3.5.4</version>
+				<version>3.7.0</version>
 				<configuration>
 					<argLine>
 						--add-exports java.base/jdk.internal.misc=ALL-UNNAMED
@@ -342,7 +336,7 @@
 					<plugin>
 						<groupId>org.codehaus.mojo</groupId>
 						<artifactId>flatten-maven-plugin</artifactId>
-						<version>1.7.3</version>
+						<version>1.8.0</version>
 						<configuration>
 							<flattenMode>ossrh</flattenMode>
 						</configuration>
@@ -388,7 +382,7 @@
 					<plugin>
 						<groupId>org.sonatype.central</groupId>
 						<artifactId>central-publishing-maven-plugin</artifactId>
-						<version>0.9.0</version>
+						<version>0.11.0</version>
 						<extensions>true</extensions>
 						<configuration>
 							<publishingServerId>sonatype-central-portal</publishingServerId>
@@ -410,7 +404,7 @@
 							<dependency>
 								<groupId>com.puppycrawl.tools</groupId>
 								<artifactId>checkstyle</artifactId>
-								<version>12.3.1</version>
+								<version>14.5.0</version>
 							</dependency>
 						</dependencies>
 						<configuration>
@@ -453,12 +447,12 @@
 							<dependency>
 								<groupId>net.sourceforge.pmd</groupId>
 								<artifactId>pmd-core</artifactId>
-								<version>7.20.0</version>
+								<version>7.30.0</version>
 							</dependency>
 							<dependency>
 								<groupId>net.sourceforge.pmd</groupId>
 								<artifactId>pmd-java</artifactId>
-								<version>7.20.0</version>
+								<version>7.30.0</version>
 							</dependency>
 						</dependencies>
 					</plugin>
@@ -474,6 +468,36 @@
 					</plugin>
 				</plugins>
 			</reporting>
+		</profile>
+		<profile>
+			<id>xdev-lint</id>
+			<properties>
+				<!-- PMD skips files it cannot parse (and rule crashes) with only a warning by default, and the gate stays green.
+				     false: such a file fails the build. -->
+				<pmd.skipPmdError>false</pmd.skipPmdError>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<!-- Formatter only: no execution bound. The XDEV IntelliJ code style as Eclipse formatter. -->
+						<groupId>com.diffplug.spotless</groupId>
+						<artifactId>spotless-maven-plugin</artifactId>
+						<version>3.12.0</version>
+						<configuration>
+							<java>
+								<eclipse>
+									<file>${maven.multiModuleProjectDirectory}/.config/spotless/eclipse-formatter.xml</file>
+								</eclipse>
+								<endWithNewline/>
+								<!-- Same groups as the IntelliJ import layout: static, java, javax, jakarta, org, com, others -->
+								<importOrder>
+									<order>\#,java,javax,jakarta,org,com,</order>
+								</importOrder>
+							</java>
+						</configuration>
+					</plugin>
+				</plugins>
+			</build>
 		</profile>
 	</profiles>
 </project>
