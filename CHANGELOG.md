@@ -1,9 +1,13 @@
 # 4.0.0
 
-* Updated EclipseStore to v4.3.0. The `persistence-binary-jdk17` dependency was removed, its handlers are part of `persistence-binary` now. API check: the signatures of the exposed `EmbeddedStorageManager` and `EmbeddedStorageFoundation` are identical in 3.1.0 and 4.3.0 (compared with `javap`; no full japicmp run). Projects that referenced `persistence-binary-jdk17` directly must remove it.
+* Updated EclipseStore to v4.3.0. The `persistence-binary-jdk17` dependency was removed, its handlers are part of `persistence-binary` now. The signatures of the exposed `EmbeddedStorageManager` and `EmbeddedStorageFoundation` are identical in 3.1.0 and 4.3.0. Projects that referenced `persistence-binary-jdk17` directly must remove it.
 * Updated org.springframework.boot.version to v4.2.0
 * Updated Hibernate core to v7.4.18.Final and Hibernate Validator to v9.2.0.Final
 * Updated maven-compiler-plugin, maven-surefire-plugin, the create-release action and Antora
+* **Breaking** (API check with japicmp, 3.0.0 vs 4.0.0): public classes were removed or renamed, update your imports:
+  * Removed: `software.xdev.spring.data.eclipse.store.exceptions.StringBlankException` and `software.xdev.spring.data.eclipse.store.util.StringUtil`
+  * Renamed: `software.xdev.spring.data.eclipse.store.repository.access.AccessHelper` is now `FieldAccessor` (same methods)
+  * Renamed: `software.xdev.spring.data.eclipse.store.repository.support.copier.DataTypeUtil` is now `DataTypeDetector` (same methods)
 * Fixed: Storing an entity with an immutable map (e.g. `Map.of(...)`) failed with `MergeFailedException` after `values()`, `keySet()` or `entrySet()` was called on the map. Hibernate Validator 9.2 does this while validating.
 
 # 3.0.0
