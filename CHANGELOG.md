@@ -1,6 +1,6 @@
 # 3.0.1
 
-* Updated EclipseStore to v4.3.0. The `persistence-binary-jdk17` dependency was removed, its handlers are part of `persistence-binary` now.
+* Updated EclipseStore to v4.3.0. The `persistence-binary-jdk17` dependency was removed, its handlers are part of `persistence-binary` now. API check: the signatures of the exposed `EmbeddedStorageManager` and `EmbeddedStorageFoundation` are identical in 3.1.0 and 4.3.0 (compared with `javap`; no full japicmp run). Projects that referenced `persistence-binary-jdk17` directly must remove it.
 * Updated org.springframework.boot.version to v4.2.0
 * Updated Hibernate core to v7.4.18.Final and Hibernate Validator to v9.2.0.Final
 * Updated maven-compiler-plugin, maven-surefire-plugin, the create-release action and Antora
