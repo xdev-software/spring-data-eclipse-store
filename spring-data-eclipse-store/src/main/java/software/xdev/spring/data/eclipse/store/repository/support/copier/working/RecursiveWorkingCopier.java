@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.TreeMap;
@@ -277,6 +278,20 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 		}
 	}
 	
+	/**
+	 * #400: Maps cache their keySet, values and entrySet views in transient fields. Such a view is not persisted and
+	 * its synthetic class (e.g. AbstractMap$2) can't be copied. Other transient fields (e.g. ArrayList.elementData)
+	 * are real state and must still be merged.
+	 */
+	private static boolean isViewCacheOfJdkMap(final Field field)
+	{
+		final Class<?> declaringClass = field.getDeclaringClass();
+		return Modifier.isTransient(field.getModifiers())
+			&& declaringClass.getPackageName().startsWith("java.")
+			&& Map.class.isAssignableFrom(declaringClass)
+			&& (Collection.class.isAssignableFrom(field.getType()) || Map.class.isAssignableFrom(field.getType()));
+	}
+	
 	private <E> void mergeValueOfField(
 		final E sourceObject,
 		final E targetObject,
@@ -291,7 +306,11 @@ public class RecursiveWorkingCopier<T> implements WorkingCopier<T>
 			{
 				return;
 			}
-			
+			if(isViewCacheOfJdkMap(field))
+			{
+				return;
+			}
+
 			try(final FieldAccessModifier<E> fam = FieldAccessModifier.prepareForField(
 				field,
 				sourceObject))
