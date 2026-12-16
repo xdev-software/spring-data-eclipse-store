@@ -499,5 +499,47 @@
 				</plugins>
 			</build>
 		</profile>
+		<profile>
+			<id>api-check</id>
+			<!-- #412: Opt-in API compatibility check for the release decision (major/minor/patch). Not part of the gate.
+			     ./mvnw -B -P api-check verify -pl spring-data-eclipse-store -DskipTests
+			     Compares with the latest release on Maven Central (RELEASE); -Djapicmp.old.version=3.0.0 compares with a specific one.
+			     The report is target/japicmp/japicmp.html (breaking changes do not fail the build). -->
+			<properties>
+				<japicmp.old.version>RELEASE</japicmp.old.version>
+			</properties>
+			<build>
+				<plugins>
+					<plugin>
+						<groupId>com.github.siom79.japicmp</groupId>
+						<artifactId>japicmp-maven-plugin</artifactId>
+						<version>0.28.0</version>
+						<configuration>
+							<oldVersion>
+								<dependency>
+									<groupId>${project.groupId}</groupId>
+									<artifactId>${project.artifactId}</artifactId>
+									<version>${japicmp.old.version}</version>
+									<type>jar</type>
+								</dependency>
+							</oldVersion>
+							<parameter>
+								<onlyModified>true</onlyModified>
+								<breakBuildOnBinaryIncompatibleModifications>false</breakBuildOnBinaryIncompatibleModifications>
+								<breakBuildOnSourceIncompatibleModifications>false</breakBuildOnSourceIncompatibleModifications>
+							</parameter>
+						</configuration>
+						<executions>
+							<execution>
+								<phase>verify</phase>
+								<goals>
+									<goal>cmp</goal>
+								</goals>
+							</execution>
+						</executions>
+					</plugin>
+				</plugins>
+			</build>
+		</profile>
 	</profiles>
 </project>

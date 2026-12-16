@@ -21,6 +21,10 @@ You should have the following things installed:
 Before releasing:
 * Consider doing a `test-deployment` before actually releasing.
 * Check the [changelog](CHANGELOG.md)
+* Check the API compatibility with the last release and decide major/minor/patch:<br/>
+  ``./mvnw -B -P api-check verify -pl spring-data-eclipse-store -DskipTests``<br/>
+  The result is printed to the console and written to ``spring-data-eclipse-store/target/japicmp/japicmp.html``.
+  It compares with the latest release on Maven Central. Use ``-Djapicmp.old.version=3.0.0`` to compare with a specific version (in PowerShell quote it: ``'-Djapicmp.old.version=3.0.0'``).
 
 If the `develop` is ready for release, create a pull request to the `master`-Branch and merge the changes
 
